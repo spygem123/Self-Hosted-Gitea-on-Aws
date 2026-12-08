@@ -1,0 +1,45 @@
+# Caddy reverse proxy config
+# Auto-HTTPS via Let's Encrypt for example.com + www, redirect www -> bare domain
+
+{
+    # Shared access log config, referenced by site blocks below.
+    log {
+        output file /logs/access.log {
+            roll_size 10mb
+            roll_keep 5
+        }
+        format console
+    }
+}
+
+example.com {
+    # Redirect only the exact root path to the user's profile page.
+    # Everything else (repos, login, etc.) proxies to Gitea normally.
+    @root path /
+    redir @root /your-username permanent
+
+    # Block AI crawlers (OpenAI, Anthropic, Perplexity, etc.) - 403
+    @ai_bots {
+        header User-Agent *GPTBot*
+        header User-Agent *ChatGPT-User*
+        header User-Agent *OAI-SearchBot*
+        header User-Agent *ClaudeBot*
+        header User-Agent *anthropic-ai*
+        header User-Agent *CCBot*
+        header User-Agent *PerplexityBot*
+        header User-Agent *Bytespider*
+        header User-Agent *Google-Extended*
+        header User-Agent *Applebot-Extended*
+        header User-Agent *cohere-ai*
+        header User-Agent *Diffbot*
+    }
+    respond @ai_bots 403
+
+    reverse_proxy gitea:3000
+    log
+}
+
+www.example.com {
+    redir https://example.com{uri} permanent
+    log
+}

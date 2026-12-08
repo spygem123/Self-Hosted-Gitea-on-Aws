@@ -1,0 +1,70 @@
+# Gitea stack - Postgres + Gitea + Caddy reverse proxy
+# Deploy: docker compose up -d
+# DB password is read from .env (same dir). Create .env first:
+#   cp .env.example .env && edit POSTGRES_PASSWORD
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - gitea
+
+  gitea:
+    image: gitea/gitea:1.22
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      - GITEA__server__ROOT_URL=https://example.com/
+      - GITEA__server__DOMAIN=example.com
+      - GITEA__server__START_SSH_SERVER=false
+      - GITEA__server__DISABLE_SSH=true
+      - GITEA__server__DISABLE_HTTP_GIT=false
+      - GITEA__server__SSH_PORT=2222
+      - GITEA__service__REQUIRE_SIGNIN_VIEW=false
+      - GITEA__service__DISABLE_REGISTRATION=true
+      - GITEA__service__ALLOW_ONLY_EXTERNAL_REGISTRATION=false
+      - GITEA__security__REVERSE_PROXY_TRUSTED_PROXIES=172.16.0.0/12
+      - GITEA__openid__ENABLE_OPENID_SIGNIN=false
+      - GITEA__database__DB_TYPE=postgres
+      - GITEA__database__HOST=db:5432
+      - GITEA__database__NAME=${POSTGRES_DB}
+      - GITEA__database__USER=${POSTGRES_USER}
+      - GITEA__database__PASSWD=${POSTGRES_PASSWORD}
+    volumes:
+      - gitea-data:/data
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - gitea
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - gitea
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - ./logs:/logs
+    networks:
+      - gitea
+
+volumes:
+  db-data:
+  gitea-data:
+  caddy-data:
+
+networks:
+  gitea:
+    name: gitea
